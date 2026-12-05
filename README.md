@@ -85,6 +85,6 @@ Tracke dein Essen per Foto oder manuell und behalte deine Tagesziele für Protei
 
 ## Datenschutz & Kosten
 
-- Alle Einträge, Fotos-Vorschaubilder und Ziele liegen **nur lokal auf dem Gerät** (IndexedDB); nichts wird im Repository gespeichert.
+- Alle Einträge, Foto-Vorschaubilder und Ziele liegen **nur lokal auf dem Gerät** (IndexedDB); nichts wird im Repository gespeichert.
 - Der API-Schlüssel bleibt auf dem Gerät und wird ausschliesslich direkt an die Claude-API gesendet. Zur Analyse wird das (verkleinerte) Foto an die API übertragen.
 - Die API-Nutzung wird über dein Anthropic-Konto abgerechnet (Modell `claude-opus-5-5`); eine Foto-Analyse kostet typischerweise weniger als einen Rappen.
