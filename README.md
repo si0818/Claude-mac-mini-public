@@ -1,11 +1,12 @@
 # Meine iPhone-Apps
 
-Zwei Web-Apps (PWAs) fürs iPhone, gehostet über GitHub Pages:
+Drei Web-Apps (PWAs) fürs iPhone, gehostet über GitHub Pages:
 
 | App | URL | Zweck |
 |---|---|---|
 | 🌬️ **Atem** | `https://si0818.github.io/Claude-mac-mini-public/` | Tägliche Atemübungen mit MP3s und Streak-Tracker |
 | 👁️ **Linsen** | `https://si0818.github.io/Claude-mac-mini-public/linsen/` | Erinnert ans Wechseln der Kontaktlinsen |
+| 🍽️ **Essen** | `https://si0818.github.io/Claude-mac-mini-public/essen/` | Essen tracken per Foto oder manuell, mit Makro-Zielen |
 
 ---
 
@@ -63,3 +64,27 @@ Erinnert dich zuverlässig daran, deine Kontaktlinsen zu wechseln – mit echten
 ## Hinweis
 
 Der Stand in `linsen/data/state.json` ist im öffentlichen Repo einsehbar (Wechseldatum, Tragedauer, Push-Endpunkt – keine sensiblen Daten). Push-Nachrichten können nur mit dem privaten VAPID-Schlüssel (Repo-Secret) gesendet werden. GitHub-Cron kann sich um einige Minuten verzögern; die Erinnerung kommt dann entsprechend später.
+
+---
+
+# 🍽️ Essen – Makro-Tracker
+
+Tracke dein Essen per Foto oder manuell und behalte deine Tagesziele für Protein, Kohlenhydrate und Fett im Blick.
+
+## Funktionen
+
+- **Foto-Analyse:** Essen fotografieren – Claude (Vision-API) schätzt Gericht, Kalorien und die drei Makros. Die Werte lassen sich vor dem Speichern korrigieren.
+- **Manuelle Erfassung:** Name und Makros eintragen; Kalorien werden automatisch berechnet, wenn das Feld leer bleibt (4/4/9 kcal pro g).
+- **Tagesziele:** Ziele für Protein, Kohlenhydrate und Fett in Gramm; das Kalorienziel ergibt sich daraus. Drei Fortschrittsbalken zeigen den Tagesstand.
+- **Verlauf:** Mit den Pfeilen oben zu früheren Tagen blättern und auch nachträglich erfassen.
+
+## Einrichtung
+
+1. `https://si0818.github.io/Claude-mac-mini-public/essen/` in Safari öffnen → Teilen → **„Zum Home-Bildschirm"**.
+2. Für die Foto-Analyse: In der Claude Console (console.anthropic.com) unter **API Keys** einen Schlüssel erstellen und in der App unter „Foto-Analyse" speichern. Die manuelle Erfassung funktioniert ohne Schlüssel.
+
+## Datenschutz & Kosten
+
+- Alle Einträge, Fotos-Vorschaubilder und Ziele liegen **nur lokal auf dem Gerät** (IndexedDB); nichts wird im Repository gespeichert.
+- Der API-Schlüssel bleibt auf dem Gerät und wird ausschliesslich direkt an die Claude-API gesendet. Zur Analyse wird das (verkleinerte) Foto an die API übertragen.
+- Die API-Nutzung wird über dein Anthropic-Konto abgerechnet (Modell `claude-opus-5-5`); eine Foto-Analyse kostet typischerweise weniger als einen Rappen.
