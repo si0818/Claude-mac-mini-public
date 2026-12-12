@@ -145,6 +145,7 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
   <button class="btn" id="bRot" title="90° im Uhrzeigersinn drehen">Drehen</button>
   <button class="btn" id="bFlip" title="Horizontal spiegeln">Spiegeln</button>
   <span class="spacer"></span>
+  <button class="btn" id="bInstall" hidden>Als App installieren</button>
   <button class="btn" id="bBefore" title="Gedrückt halten, um das Original zu sehen (Taste B)">Vorher</button>
   <button class="btn" id="bReset">Zurücksetzen</button>
   <button class="btn primary" id="bExport">Exportieren</button>
@@ -807,6 +808,31 @@ $('exGo').addEventListener('click',async()=>{
     catch(err){if(!err||err.code!=='declined')toast('Speichern nicht möglich. Sichere das Bild direkt aus der Vorschau.');}
   }else{const a=$('dl');a.href=url;a.download=name;a.click();}
 });
+
+/* ---------- Desktop-App (über die Claude-Desktop-App installierbar) ---------- */
+function drawIcon(){ // Schutzlicht: bernsteinfarbene Lampe auf dunkler Kachel
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  x.beginPath();x.roundRect(12,12,232,232,52);x.fillStyle='#1e1e1f';x.fill();
+  let g=x.createRadialGradient(128,128,20,128,128,120);g.addColorStop(0,'rgba(242,137,58,.55)');g.addColorStop(1,'rgba(242,137,58,0)');
+  x.save();x.clip();x.fillStyle=g;x.fillRect(0,0,256,256);x.restore();
+  g=x.createRadialGradient(108,104,6,128,128,70);g.addColorStop(0,'#ffd9a8');g.addColorStop(.45,'#f2893a');g.addColorStop(1,'#a84a12');
+  x.beginPath();x.arc(128,128,68,0,7);x.fillStyle=g;x.fill();
+  x.lineWidth=10;x.strokeStyle='#0f0f10';x.stroke();
+  return c.toDataURL('image/png');
+}
+try{window.claude&&window.claude.use&&window.claude.use('desktop').then(async d=>{
+  if(!d)return;
+  if(d.app&&d.app.dock){d.app.dock.setIcon(drawIcon()).catch(()=>{});return;} // läuft schon als App
+  if(!d.install)return;
+  const b=$('bInstall');
+  const offer=state=>{
+    if(state==='cancelled'||state==='opened')return;
+    const open=state==='installed'&&d.install.open;
+    b.hidden=!(open||state==='available');b.textContent=open?'App öffnen':'Als App installieren';
+    b.onclick=()=>d.install[open?'open':'request']().then(offer,()=>toast('Die App liess sich nicht '+(open?'öffnen':'installieren')+'.'));
+  };
+  offer(await d.install.state());
+},()=>{});}catch(e){}
 
 /* ---------- Start ---------- */
 let toastT=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),4200);}
