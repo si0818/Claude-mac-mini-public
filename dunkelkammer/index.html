@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dunkelkammer</title>
+<meta name="claude:search" content="Dunkelkammer ist ein Foto-Editor im Browser für Landschafts-, Reise- und Porträtbilder. Man öffnet eigene Fotos, wählt Presets oder stellt Belichtung, Kontrast, Lichter, Tiefen, Weissabgleich, Dynamik, Klarheit, Vignette und Körnung per Regler ein, schneidet zu, dreht und exportiert als JPEG. Dunkle, neutrale Oberfläche mit Histogramm, Presetliste links, Reglern rechts und Filmstreifen unten. Fotobearbeitung, Bildentwicklung, photo editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: Presets links, Bild in der Mitte auf neutralem Grau, Regler rechts. Ein Thema: dunkel und farbneutral, damit Farben beurteilbar bleiben. */
+  color-scheme: dark;
+  --stage:#141414;
+  --bg:#1e1e1f;
+  --panel:#252526;
+  --raised:#303032;
+  --line:#3a3a3d;
+  --text:#e8e6e1;
+  --muted:#95928c;
+  --accent:#f2893a; /* Dunkelkammer-Schutzlicht */
+  --accent-ink:#1b1206;
+  --font-display:"Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --font-body:"Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.4 var(--font-body);display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.mark{font:italic 26px/1 var(--font-display);margin-right:14px;letter-spacing:.01em}
+.mark b{font-weight:400;color:var(--accent)}
+.spacer{flex:1}
+.btn{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:6px 11px;white-space:nowrap}
+.btn:hover{border-color:#5a5a5e}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.on{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+
+main{flex:1;min-height:0;display:grid;grid-template-columns:216px minmax(0,1fr) 316px}
+aside{background:var(--panel);overflow-y:auto;padding:14px}
+#presets{border-right:1px solid var(--line)}
+#adjust{border-left:1px solid var(--line)}
+h2{font:400 21px/1.1 var(--font-display);margin:0 0 10px}
+h3{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px}
+
+.plist{display:flex;flex-direction:column;gap:2px}
+.pitem{display:flex;align-items:center}
+.pitem button.p{flex:1;text-align:left;background:none;border:0;border-left:2px solid transparent;padding:5px 8px;border-radius:0 5px 5px 0}
+.pitem button.p:hover{background:var(--raised)}
+.pitem button.p.on{border-left-color:var(--accent);background:var(--raised);color:var(--accent)}
+.pitem button.x{background:none;border:0;color:var(--muted);padding:4px 8px;border-radius:5px}
+.pitem button.x:hover{color:var(--text);background:var(--raised)}
+#strengthRow{margin:12px 0 2px;padding:10px;background:var(--raised);border-radius:6px}
+#saveForm{display:flex;gap:6px;margin-top:8px}
+#saveForm input{flex:1;min-width:0;background:var(--stage);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.hint{color:var(--muted);font-size:12px;margin:6px 0 0}
+
+#stage{background:var(--stage);display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+#view{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:18px;overflow:hidden}
+#wrap{position:relative;overflow:hidden;box-shadow:0 6px 30px rgba(0,0,0,.5)}
+#wrap canvas{display:block;width:100%;height:100%}
+#badge{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);padding:3px 9px;border-radius:99px;font-size:12px;pointer-events:none}
+#drop{position:absolute;inset:10px;border:2px dashed var(--accent);border-radius:10px;display:none;align-items:center;justify-content:center;background:rgba(20,20,20,.8);font:italic 28px var(--font-display);z-index:5;pointer-events:none}
+#stage.drag #drop{display:flex}
+
+#crop{position:absolute;border:1px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.6);cursor:move;touch-action:none;
+  background:linear-gradient(to right,transparent 33.2%,rgba(255,255,255,.45) 33.2%,rgba(255,255,255,.45) 33.5%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.45) 66.5%,rgba(255,255,255,.45) 66.8%,transparent 66.8%),
+             linear-gradient(to bottom,transparent 33.2%,rgba(255,255,255,.45) 33.2%,rgba(255,255,255,.45) 33.5%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.45) 66.5%,rgba(255,255,255,.45) 66.8%,transparent 66.8%)}
+#crop i{position:absolute;width:26px;height:26px;touch-action:none}
+#crop i::after{content:"";position:absolute;inset:8px;background:#fff;border-radius:2px}
+#crop i[data-h=nw]{left:-13px;top:-13px;cursor:nwse-resize}
+#crop i[data-h=ne]{right:-13px;top:-13px;cursor:nesw-resize}
+#crop i[data-h=sw]{left:-13px;bottom:-13px;cursor:nesw-resize}
+#crop i[data-h=se]{right:-13px;bottom:-13px;cursor:nwse-resize}
+#cropbar{display:flex;gap:8px;align-items:center;justify-content:center;padding:8px;background:var(--panel);border-top:1px solid var(--line);flex-wrap:wrap}
+#cropbar select{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+
+#strip{display:flex;gap:6px;padding:8px 12px;overflow-x:auto;border-top:1px solid var(--line);background:var(--bg)}
+#strip button{flex:none;padding:0;border:2px solid transparent;border-radius:4px;background:none;height:54px}
+#strip button img{display:block;height:50px;width:auto;border-radius:2px}
+#strip button.on{border-color:var(--accent)}
+
+#hist{display:block;width:100%;height:84px;background:var(--stage);border-radius:6px;border:1px solid var(--line)}
+.row{display:grid;grid-template-columns:1fr auto;align-items:baseline;row-gap:1px;margin:7px 0}
+.row label{color:var(--text)}
+.row output{font-variant-numeric:tabular-nums;color:var(--muted);min-width:44px;text-align:right}
+.row.changed output{color:var(--accent)}
+.row input{grid-column:1/-1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:var(--track,var(--line))}
+input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:var(--track,var(--line))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--text);border:2px solid var(--panel);margin-top:-5.5px}
+input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:var(--text);border:2px solid var(--panel)}
+
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:20px;width:min(440px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog .f{display:flex;flex-direction:column;gap:4px;margin:12px 0}
+dialog select{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:7px 8px}
+dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#outImg{max-width:100%;max-height:240px;display:block;margin:12px auto 0;border-radius:4px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:9px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:calc(100vw - 32px)}
+#toast.show{opacity:1}
+[hidden]{display:none!important}
+
+@media (max-width:900px){
+  body{overflow:auto}
+  main{display:flex;flex-direction:column;overflow-y:auto}
+  #stage{position:sticky;top:0;z-index:3;height:46vh;min-height:240px;flex:none}
+  aside{overflow:visible;border:0!important}
+  #presets{order:2;border-bottom:1px solid var(--line)!important}
+  #adjust{order:3}
+  .plist{flex-direction:row;flex-wrap:wrap;gap:6px}
+  .pitem button.p{border:1px solid var(--line);border-radius:99px;padding:5px 11px}
+  .pitem button.p.on{border-color:var(--accent)}
+  .mark{font-size:22px}
+  #view{padding:10px}
+}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">Dunkel<b>kammer</b></div>
+  <button class="btn" id="bOpen">Fotos öffnen</button>
+  <input type="file" id="file" accept="image/*" multiple hidden>
+  <span class="sep"></span>
+  <button class="btn" id="bUndo" title="Rückgängig (Strg/Cmd+Z)">Rückgängig</button>
+  <button class="btn" id="bRedo" title="Wiederholen (Umschalt+Strg/Cmd+Z)">Wiederholen</button>
+  <span class="sep"></span>
+  <button class="btn" id="bCrop">Zuschneiden</button>
+  <button class="btn" id="bRot" title="90° im Uhrzeigersinn drehen">Drehen</button>
+  <button class="btn" id="bFlip" title="Horizontal spiegeln">Spiegeln</button>
+  <span class="spacer"></span>
+  <button class="btn" id="bBefore" title="Gedrückt halten, um das Original zu sehen (Taste B)">Vorher</button>
+  <button class="btn" id="bReset">Zurücksetzen</button>
+  <button class="btn primary" id="bExport">Exportieren</button>
+</header>
+
+<main>
+  <aside id="presets">
+    <h2>Presets</h2>
+    <div id="presetGroups"></div>
+    <div id="strengthRow" class="row" hidden>
+      <label for="strength">Stärke</label><output id="strengthOut">100 %</output>
+      <input type="range" id="strength" min="0" max="150" value="100">
+    </div>
+    <h3>Eigene</h3>
+    <div class="plist" id="ownList"></div>
+    <p class="hint" id="ownEmpty">Noch keine. Stell die Regler ein und sichere den Look hier.</p>
+    <form id="saveForm">
+      <input id="saveName" placeholder="Name für aktuellen Look" maxlength="30" autocomplete="off">
+      <button class="btn" type="submit">Sichern</button>
+    </form>
+    <button class="btn" id="bSync" style="margin-top:14px;width:100%" hidden>Look auf alle Fotos übertragen</button>
+  </aside>
+
+  <section id="stage">
+    <div id="view">
+      <div id="wrap">
+        <canvas id="cv"></canvas>
+        <div id="crop" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
+      </div>
+      <div id="badge">Beispielbild</div>
+      <div id="drop">Fotos hier ablegen</div>
+    </div>
+    <div id="cropbar" hidden>
+      <label for="aspect">Format</label>
+      <select id="aspect">
+        <option value="free">Frei</option>
+        <option value="orig">Original</option>
+        <option value="1">1 : 1</option>
+        <option value="1.5">3 : 2</option>
+        <option value="1.3333">4 : 3</option>
+        <option value="1.7778">16 : 9</option>
+        <option value="p0.8">4 : 5 hoch</option>
+        <option value="p0.5625">9 : 16 hoch</option>
+      </select>
+      <button class="btn" id="cropCancel">Abbrechen</button>
+      <button class="btn primary" id="cropOk">Zuschnitt anwenden</button>
+    </div>
+    <div id="strip" hidden></div>
+  </section>
+
+  <aside id="adjust">
+    <canvas id="hist" width="280" height="84" aria-label="Histogramm"></canvas>
+    <div id="sliders"></div>
+    <p class="hint">Doppelklick auf einen Regler setzt ihn zurück.</p>
+  </aside>
+</main>
+
+<dialog id="dlg">
+  <h2>Exportieren</h2>
+  <div class="f"><label for="exSize">Grösse (lange Kante)</label>
+    <select id="exSize"><option value="0">Volle Auflösung</option><option value="3000">3000 px</option><option value="2048">2048 px</option><option value="1600">1600 px</option><option value="1080">1080 px</option></select></div>
+  <div class="row"><label for="exQ">JPEG-Qualität</label><output id="exQOut">90</output><input type="range" id="exQ" min="60" max="100" value="90"></div>
+  <div id="outBox" hidden>
+    <img id="outImg" alt="Exportiertes Bild">
+    <p class="hint">Falls kein Download startet: Bild rechtsklicken oder gedrückt halten und sichern.</p>
+  </div>
+  <div class="acts">
+    <button class="btn" id="exClose">Schliessen</button>
+    <button class="btn primary" id="exGo">JPEG speichern</button>
+  </div>
+</dialog>
+<a id="dl" hidden></a>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const PARAMS = [
+  {k:'exposure', l:'Belichtung', g:'Licht', min:-300,max:300, fmt:v=>(v>0?'+':'')+(v/100).toFixed(2)},
+  {k:'contrast', l:'Kontrast', g:'Licht'},
+  {k:'highlights', l:'Lichter', g:'Licht'},
+  {k:'shadows', l:'Tiefen', g:'Licht'},
+  {k:'whites', l:'Weiss', g:'Licht'},
+  {k:'blacks', l:'Schwarz', g:'Licht'},
+  {k:'temp', l:'Temperatur', g:'Farbe', track:'linear-gradient(to right,#3f7fd6,#8a8a8a,#e2b53c)'},
+  {k:'tint', l:'Tönung', g:'Farbe', track:'linear-gradient(to right,#4fae5a,#8a8a8a,#c05cc0)'},
+  {k:'vibrance', l:'Dynamik', g:'Farbe'},
+  {k:'saturation', l:'Sättigung', g:'Farbe'},
+  {k:'clarity', l:'Klarheit', g:'Wirkung'},
+  {k:'dehaze', l:'Dunst entfernen', g:'Wirkung'},
+  {k:'sharpen', l:'Schärfe', g:'Wirkung', min:0},
+  {k:'vignette', l:'Vignette', g:'Wirkung'},
+  {k:'grain', l:'Körnung', g:'Wirkung', min:0},
+];
+PARAMS.forEach(p=>{ if(p.min===undefined)p.min=-100; if(p.max===undefined)p.max=100; if(!p.fmt)p.fmt=v=>(v>0?'+':'')+v; });
+const DEFAULTS = Object.fromEntries(PARAMS.map(p=>[p.k,0]));
+
+const PRESETS = [
+  ['Landschaft', [
+    ['Klare Weite', {contrast:15,highlights:-35,shadows:30,whites:10,blacks:-10,vibrance:30,clarity:25,dehaze:20,sharpen:30}],
+    ['Goldene Stunde', {exposure:10,temp:25,tint:5,highlights:-30,shadows:20,contrast:10,vibrance:25,vignette:-15}],
+    ['Blaue Stunde', {temp:-25,contrast:15,shadows:15,blacks:-10,vibrance:20,clarity:10}],
+    ['Bergdunst weg', {dehaze:45,clarity:20,contrast:10,vibrance:15,blacks:-8,sharpen:20}],
+  ]],
+  ['Reise', [
+    ['Kräftig', {exposure:10,contrast:20,highlights:-20,shadows:25,vibrance:35,saturation:5,clarity:15,sharpen:25}],
+    ['Mittagssonne zähmen', {highlights:-60,shadows:45,whites:-15,contrast:-5,vibrance:15}],
+    ['Diafilm', {contrast:25,blacks:-15,saturation:15,temp:8,vignette:-20,grain:20}],
+    ['Verblasst', {contrast:-20,blacks:30,highlights:-20,saturation:-20,temp:10,grain:25}],
+  ]],
+  ['Porträt', [
+    ['Weich', {exposure:15,contrast:-5,highlights:-20,shadows:20,clarity:-25,temp:6,vibrance:10,vignette:-12}],
+    ['Warm', {exposure:10,temp:15,tint:4,shadows:15,clarity:-10,vibrance:12}],
+  ]],
+  ['Schwarzweiss', [
+    ['Klassisch', {saturation:-100,contrast:20,clarity:15,grain:15}],
+    ['Hart', {saturation:-100,contrast:45,blacks:-20,whites:15,clarity:30,vignette:-25,grain:30}],
+  ]],
+];
+
+/* ---------- WebGL ---------- */
+const cv = $('cv');
+const gl = cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,alpha:false});
+const VS = `attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}`;
+const FS = `precision highp float;
+varying vec2 v;
+uniform sampler2D u_img,u_blur;
+uniform vec2 u_px;uniform mat2 u_rot;uniform vec4 u_crop;uniform float u_flip,u_bypass,u_gs;
+uniform float u_exp,u_con,u_hi,u_sh,u_wh,u_bl,u_temp,u_tint,u_vib,u_sat,u_cla,u_haze,u_sharp,u_vig,u_grain;
+const vec3 W=vec3(.2126,.7152,.0722);
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){
+  vec2 r=u_crop.xy+v*u_crop.zw;
+  vec2 p=r-.5;p.x*=u_flip;
+  vec2 q=u_rot*p+.5;
+  vec3 c=texture2D(u_img,q).rgb;
+  if(u_bypass<.5){
+    vec3 n=texture2D(u_img,q+vec2(u_px.x,0.)).rgb+texture2D(u_img,q-vec2(u_px.x,0.)).rgb+texture2D(u_img,q+vec2(0.,u_px.y)).rgb+texture2D(u_img,q-vec2(0.,u_px.y)).rgb;
+    c+=(c-n*.25)*u_sharp*1.6;
+    float lc=dot(c,W),lb=dot(texture2D(u_blur,q).rgb,W);
+    c+=(lc-lb)*u_cla*.9*(.4+.6*(1.-abs(lc*2.-1.)));
+    vec3 l=pow(max(c,0.),vec3(2.2));
+    l*=pow(2.,u_exp);
+    l.r*=1.+u_temp*.35;l.b*=1.-u_temp*.35;l.g*=1.-u_tint*.25;
+    c=pow(l,vec3(1./2.2));
+    float hz=u_haze*.12;c=(c-hz)/(1.-hz);
+    float bp=-u_bl*.12,wp=1.-u_wh*.2;c=(c-bp)/(wp-bp);
+    c=clamp(c,0.,1.);
+    float L=dot(c,W);
+    c*=1.+u_sh*.8*pow(1.-L,3.);
+    c=clamp(c,0.,1.);L=dot(c,W);
+    c=1.-(1.-c)*(1.-u_hi*.8*L*L*L);
+    c=(c-.5)*(1.+u_con*.6)+.5;
+    c=clamp(c,0.,1.);
+    L=dot(c,W);
+    float s=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+    c=mix(vec3(L),c,max(1.+u_sat+u_vib*(1.-s),0.));
+    float d=length(v-.5)*1.414;
+    c*=1.+u_vig*.7*smoothstep(.35,1.,d);
+    c+=(hash(floor(gl_FragCoord.xy/u_gs))-.5)*u_grain*.2*(1.-.5*L);
+  }
+  gl_FragColor=vec4(clamp(c,0.,1.),1.);
+}`;
+let U={}, texImg, texBlur, maxTex=4096, srcW=1, srcH=1;
+function initGL(){
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o;};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));
+  gl.linkProgram(pr);gl.useProgram(pr);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const a=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+  const n=gl.getProgramParameter(pr,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){const nm=gl.getActiveUniform(pr,i).name;U[nm]=gl.getUniformLocation(pr,nm);}
+  const mk=unit=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+    for(const [k,val] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,val);
+    return t;};
+  texImg=mk(0);texBlur=mk(1);
+  gl.uniform1i(U.u_img,0);gl.uniform1i(U.u_blur,1);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  maxTex=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),4096);
+}
+function setSource(src,w,h){ // src: canvas or ImageBitmap
+  const k=Math.min(1,maxTex/Math.max(w,h));
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+  const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);
+  srcW=c.width;srcH=c.height;
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texImg);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,c);
+  // weiche Kopie für Klarheit: stark verkleinern, weich wieder vergrössern
+  const kk=56/Math.max(srcW,srcH);
+  const t=document.createElement('canvas');t.width=Math.max(2,Math.round(srcW*kk));t.height=Math.max(2,Math.round(srcH*kk));
+  const tx=t.getContext('2d');tx.imageSmoothingQuality='high';
+  let step=c;                                   // schrittweise halbieren gegen Aliasing
+  while(step.width>t.width*2){const h2=document.createElement('canvas');h2.width=Math.ceil(step.width/2);h2.height=Math.ceil(step.height/2);
+    h2.getContext('2d').drawImage(step,0,0,h2.width,h2.height);step=h2;}
+  tx.drawImage(step,0,0,t.width,t.height);
+  const b=document.createElement('canvas');b.width=t.width*6;b.height=t.height*6;
+  const bx=b.getContext('2d');bx.imageSmoothingQuality='high';bx.drawImage(t,0,0,b.width,b.height);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texBlur);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,b);
+}
+
+/* ---------- Zustand ---------- */
+const FULL={x:0,y:0,w:1,h:1};
+const newState=()=>({s:{...DEFAULTS},rot:0,flip:1,crop:{...FULL}});
+let items=[], cur=null, cropMode=false, tmpCrop=null, bypass=false, activePreset=null, raf=0;
+const snap=()=>JSON.stringify(cur.st);
+function commit(){const n=snap();if(n===cur.base)return;cur.undo.push(cur.base);if(cur.undo.length>80)cur.undo.shift();cur.base=n;cur.redo=[];syncButtons();}
+function restore(from,to){if(!from.length)return;to.push(cur.base);cur.base=from.pop();cur.st=JSON.parse(cur.base);clearPreset();syncUI();render();}
+
+function rotDims(){const st=cur.st;return st.rot%2?[srcH,srcW]:[srcW,srcH];}
+function render(){if(!raf)raf=requestAnimationFrame(draw);}
+function draw(){
+  raf=0;if(!cur)return;
+  const st=cur.st,s=st.s,[rw,rh]=rotDims(),c=cropMode?FULL:st.crop;
+  const W=Math.max(1,Math.round(rw*c.w)),H=Math.max(1,Math.round(rh*c.h));
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;fit();}
+  gl.viewport(0,0,W,H);
+  const co=[1,0,-1,0][st.rot],si=[0,1,0,-1][st.rot];
+  gl.uniformMatrix2fv(U.u_rot,false,[co,si,-si,co]);
+  gl.uniform4f(U.u_crop,c.x,1-c.y-c.h,c.w,c.h);
+  gl.uniform1f(U.u_flip,st.flip);
+  gl.uniform2f(U.u_px,1/srcW,1/srcH);
+  gl.uniform1f(U.u_bypass,bypass?1:0);
+  gl.uniform1f(U.u_gs,Math.max(1,Math.max(rw,rh)/1400));
+  gl.uniform1f(U.u_exp,s.exposure/100);
+  const m={u_con:'contrast',u_hi:'highlights',u_sh:'shadows',u_wh:'whites',u_bl:'blacks',u_temp:'temp',u_tint:'tint',u_vib:'vibrance',u_sat:'saturation',u_cla:'clarity',u_haze:'dehaze',u_sharp:'sharpen',u_vig:'vignette',u_grain:'grain'};
+  for(const u in m)gl.uniform1f(U[u],s[m[u]]/100);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  clearTimeout(histT);histT=setTimeout(drawHist,50);
+}
+function fit(){
+  const v=$('view'),cs=getComputedStyle(v),pad=parseFloat(cs.paddingLeft)*2;
+  const aw=v.clientWidth-pad,ah=v.clientHeight-pad;if(aw<=0||ah<=0)return;
+  const k=Math.min(aw/cv.width,ah/cv.height);
+  $('wrap').style.width=Math.floor(cv.width*k)+'px';$('wrap').style.height=Math.floor(cv.height*k)+'px';
+}
+new ResizeObserver(fit).observe($('view'));
+
+/* ---------- Histogramm ---------- */
+let histT=0;const hc=document.createElement('canvas');hc.width=240;hc.height=160;const hx=hc.getContext('2d',{willReadFrequently:true});
+function drawHist(){
+  hx.drawImage(cv,0,0,240,160);
+  const d=hx.getImageData(0,0,240,160).data,b=[new Uint32Array(256),new Uint32Array(256),new Uint32Array(256)];
+  for(let i=0;i<d.length;i+=4){b[0][d[i]]++;b[1][d[i+1]]++;b[2][d[i+2]]++;}
+  let mx=1;for(const ch of b)for(let i=2;i<254;i++)if(ch[i]>mx)mx=ch[i];
+  const h=$('hist'),x=h.getContext('2d'),w=h.width,hh=h.height;
+  x.globalCompositeOperation='source-over';x.clearRect(0,0,w,hh);x.globalCompositeOperation='lighter';
+  ['#d6453c','#3fae52','#3f76e0'].forEach((col,ci)=>{
+    x.fillStyle=col;x.beginPath();x.moveTo(0,hh);
+    for(let i=0;i<256;i++)x.lineTo(i/255*w,hh-Math.min(1,b[ci][i]/mx)*(hh-4));
+    x.lineTo(w,hh);x.fill();
+  });
+}
+
+/* ---------- Regler ---------- */
+const rows={};
+function buildSliders(){
+  const box=$('sliders');let g='';
+  for(const p of PARAMS){
+    if(p.g!==g){g=p.g;const h=document.createElement('h3');h.textContent=g;box.append(h);}
+    const r=document.createElement('div');r.className='row';
+    r.innerHTML=`<label for="s_${p.k}">${p.l}</label><output></output><input type="range" id="s_${p.k}" min="${p.min}" max="${p.max}" value="0">`;
+    const inp=r.querySelector('input');
+    inp.addEventListener('input',()=>{cur.st.s[p.k]=+inp.value;clearPreset();paintRow(p);render();});
+    inp.addEventListener('change',commit);
+    r.addEventListener('dblclick',()=>{cur.st.s[p.k]=0;clearPreset();paintRow(p);render();commit();});
+    rows[p.k]={r,inp,out:r.querySelector('output')};box.append(r);
+  }
+}
+function paintRow(p){
+  const {r,inp,out}=rows[p.k],val=cur.st.s[p.k];
+  inp.value=val;out.textContent=p.fmt(val);r.classList.toggle('changed',val!==0);
+  if(p.track){inp.style.setProperty('--track',p.track);return;}
+  const pos=(val-p.min)/(p.max-p.min)*100,zero=(0-p.min)/(p.max-p.min)*100,a=Math.min(pos,zero),b=Math.max(pos,zero);
+  inp.style.setProperty('--track',`linear-gradient(to right,var(--line) ${a}%,var(--accent) ${a}%,var(--accent) ${b}%,var(--line) ${b}%)`);
+}
+function syncUI(){PARAMS.forEach(paintRow);syncButtons();}
+function syncButtons(){$('bUndo').disabled=!cur.undo.length;$('bRedo').disabled=!cur.redo.length;}
+
+/* ---------- Presets ---------- */
+let own=[];try{own=JSON.parse(localStorage.getItem('dunkelkammer.presets'))||[];}catch(e){}
+function saveOwn(){try{localStorage.setItem('dunkelkammer.presets',JSON.stringify(own));}catch(e){}}
+function presetButton(name,vals,onDelete){
+  const d=document.createElement('div');d.className='pitem';
+  const b=document.createElement('button');b.className='p';b.textContent=name;
+  b.addEventListener('click',()=>applyPreset(vals,b));d.append(b);
+  if(onDelete){const x=document.createElement('button');x.className='x';x.textContent='×';x.title='Preset löschen';x.setAttribute('aria-label',name+' löschen');x.addEventListener('click',onDelete);d.append(x);}
+  return d;
+}
+function buildPresets(){
+  const box=$('presetGroups');
+  for(const [g,list] of PRESETS){const h=document.createElement('h3');h.textContent=g;const l=document.createElement('div');l.className='plist';
+    for(const [n,vals] of list)l.append(presetButton(n,vals));box.append(h,l);}
+  box.firstChild.style.marginTop='0';
+  buildOwn();
+}
+function buildOwn(){
+  const l=$('ownList');l.textContent='';
+  own.forEach((o,i)=>l.append(presetButton(o.name,o.vals,()=>{own.splice(i,1);saveOwn();buildOwn();})));
+  $('ownEmpty').hidden=own.length>0;
+}
+function applyPreset(vals,btn){
+  activePreset={vals,btn};$('strength').value=100;
+  document.querySelectorAll('.pitem .p.on').forEach(e=>e.classList.remove('on'));btn.classList.add('on');
+  $('strengthRow').hidden=false;applyStrength();commit();
+}
+function applyStrength(){
+  const k=+$('strength').value/100;$('strengthOut').textContent=Math.round(k*100)+' %';
+  const s={...DEFAULTS};
+  for(const key in activePreset.vals){const p=PARAMS.find(p=>p.k===key);if(p)s[key]=Math.max(p.min,Math.min(p.max,Math.round(activePreset.vals[key]*k)));}
+  cur.st.s=s;PARAMS.forEach(paintRow);render();
+}
+function clearPreset(){
+  if(!activePreset)return;activePreset.btn.classList.remove('on');activePreset=null;$('strengthRow').hidden=true;
+}
+$('strength').addEventListener('input',applyStrength);
+$('strength').addEventListener('change',commit);
+$('saveForm').addEventListener('submit',e=>{
+  e.preventDefault();const name=$('saveName').value.trim();
+  if(!name){toast('Gib dem Preset zuerst einen Namen.');$('saveName').focus();return;}
+  const vals={};for(const k in cur.st.s)if(cur.st.s[k]!==0)vals[k]=cur.st.s[k];
+  if(!Object.keys(vals).length){toast('Alle Regler stehen auf 0. Stell zuerst einen Look ein.');return;}
+  own=own.filter(o=>o.name!==name);own.push({name,vals});saveOwn();buildOwn();$('saveName').value='';toast('Preset «'+name+'» gesichert.');
+});
+$('bSync').addEventListener('click',()=>{
+  const s=JSON.stringify(cur.st.s);
+  for(const it of items){if(it===cur)continue;it.undo.push(it.base);it.st.s=JSON.parse(s);it.base=JSON.stringify(it.st);it.redo=[];}
+  toast('Look auf '+items.length+' Fotos übertragen.');
+});
+
+/* ---------- Bilder ---------- */
+function makeThumb(src,w,h){const k=100/h,c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=100;
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.7);}
+function addItem(name,thumb,load){const st=newState();const it={name,thumb,load,st,undo:[],redo:[],base:JSON.stringify(st)};items.push(it);return it;}
+async function show(it){
+  if(cropMode)endCrop(false);
+  try{const src=await it.load();setSource(src,src.width,src.height);if(src.close)src.close();}
+  catch(e){toast('«'+it.name+'» lässt sich nicht lesen. JPEG, PNG und WebP funktionieren, RAW-Dateien nicht.');return;}
+  cur=it;clearPreset();cv.width=0;syncUI();render();buildStrip();
+  $('badge').hidden=!it.sample;
+}
+function buildStrip(){
+  const s=$('strip');s.hidden=items.length<2;$('bSync').hidden=items.length<2;s.textContent='';
+  for(const it of items){const b=document.createElement('button');b.title=it.name;if(it===cur)b.className='on';
+    const i=new Image();i.src=it.thumb;i.alt=it.name;b.append(i);b.addEventListener('click',()=>show(it));s.append(b);}
+  fit();
+}
+async function openFiles(files){
+  const list=[...files].filter(f=>f.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|bmp|heic|avif)$/i.test(f.name));
+  if(!list.length)return;
+  let first=null,failed=0;
+  if(items.length===1&&items[0].sample)items=[];
+  for(const f of list){
+    try{const bmp=await createImageBitmap(f);const th=makeThumb(bmp,bmp.width,bmp.height);bmp.close();
+      const it=addItem(f.name,th,()=>createImageBitmap(f));first=first||it;}
+    catch(e){failed++;}
+  }
+  if(failed)toast(failed+(failed===1?' Datei lässt':' Dateien lassen')+' sich nicht lesen. JPEG, PNG und WebP funktionieren, RAW-Dateien nicht.');
+  if(first)show(first);else if(!items.length){items=[sampleItem];show(sampleItem);}
+}
+$('bOpen').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',e=>{openFiles(e.target.files);e.target.value='';});
+const stage=$('stage');
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();stage.classList.add('drag');}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();if(t==='drop'||!e.relatedTarget)stage.classList.remove('drag');}));
+document.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length)openFiles(e.dataTransfer.files);});
+
+/* Beispielbild: dunstige Berglandschaft, absichtlich flau, damit die Regler etwas zu tun haben */
+function sampleCanvas(){
+  const W=1800,H=1200,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  let g=x.createLinearGradient(0,0,0,H*.62);g.addColorStop(0,'#8fa3b8');g.addColorStop(.6,'#c9c3b4');g.addColorStop(1,'#e3cfa8');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  g=x.createRadialGradient(W*.68,H*.47,10,W*.68,H*.47,520);g.addColorStop(0,'rgba(255,240,205,.95)');g.addColorStop(.12,'rgba(255,226,170,.55)');g.addColorStop(1,'rgba(255,226,170,0)');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  for(let i=0;i<9;i++){x.fillStyle='rgba(240,236,228,'+(.18+rnd()*.2)+')';x.beginPath();
+    x.ellipse(rnd()*W,H*(.08+rnd()*.25),160+rnd()*260,16+rnd()*26,0,0,7);x.fill();}
+  const ridges=[['#a9b0b6',.50,70],['#8e9aa3',.56,110],['#6f8088',.63,130],['#52646a',.70,120],['#3a4a47',.80,90]];
+  ridges.forEach(([col,base,amp],ri)=>{
+    x.fillStyle=col;x.beginPath();x.moveTo(0,H);let y=H*base,vy=0;
+    for(let px=0;px<=W;px+=6){vy+=(rnd()-.5)*amp*.035;vy*=.96;y+=vy+(H*base-y)*.012;
+      x.lineTo(px,y-Math.abs(Math.sin(px*.004+ri*2))*amp*.6);}
+    x.lineTo(W,H);x.fill();
+  });
+  g=x.createLinearGradient(0,H*.82,0,H);g.addColorStop(0,'#7c8d92');g.addColorStop(1,'#4f6066');x.fillStyle=g;x.fillRect(0,H*.84,W,H*.16);
+  for(let i=0;i<140;i++){const yy=H*.845+rnd()*H*.15,ww=30+rnd()*220;
+    x.fillStyle='rgba(255,236,200,'+(.03+rnd()*.09)+')';x.fillRect(W*.68-ww/2+(rnd()-.5)*340,yy,ww,2);}
+  x.fillStyle='#2b3835';x.beginPath();x.moveTo(0,H);x.lineTo(0,H*.9);
+  for(let px=0;px<=W*.42;px+=5){const t=px/(W*.42);x.lineTo(px,H*(.9+t*t*.1)-(rnd()<.2?rnd()*46:rnd()*8));}
+  x.lineTo(W*.42,H);x.fill();
+  x.fillStyle='rgba(200,198,190,.2)';x.fillRect(0,0,W,H); // Dunst
+  const id=x.getImageData(0,0,W,H),d=id.data;for(let i=0;i<d.length;i+=4){const n=(rnd()-.5)*10;d[i]+=n;d[i+1]+=n;d[i+2]+=n;}
+  x.putImageData(id,0,0);return c;
+}
+let sampleItem;
+
+/* ---------- Geometrie ---------- */
+$('bRot').addEventListener('click',()=>{
+  if(cropMode)endCrop(false);
+  const st=cur.st,c=st.crop;st.rot=(st.rot+(st.flip>0?1:3))%4;st.crop={x:1-c.y-c.h,y:c.x,w:c.h,h:c.w};render();commit();
+});
+$('bFlip').addEventListener('click',()=>{
+  if(cropMode)endCrop(false);
+  const st=cur.st;st.flip=-st.flip;st.crop.x=1-st.crop.x-st.crop.w;render();commit();
+});
+const cropEl=$('crop');
+function paintCrop(){const c=tmpCrop,s=cropEl.style;s.left=c.x*100+'%';s.top=c.y*100+'%';s.width=c.w*100+'%';s.height=c.h*100+'%';}
+function startCrop(){cropMode=true;tmpCrop={...cur.st.crop};$('aspect').value='free';cropEl.hidden=false;$('cropbar').hidden=false;$('strip').hidden=true;$('bCrop').classList.add('on');paintCrop();render();fit();}
+function endCrop(apply){
+  cropMode=false;cropEl.hidden=true;$('cropbar').hidden=true;$('strip').hidden=items.length<2;$('bCrop').classList.remove('on');
+  if(apply){cur.st.crop={...tmpCrop};commit();}
+  render();fit();
+}
+$('bCrop').addEventListener('click',()=>cropMode?endCrop(false):startCrop());
+$('cropOk').addEventListener('click',()=>endCrop(true));
+$('cropCancel').addEventListener('click',()=>endCrop(false));
+function aspectRatio(){ // Seitenverhältnis in normierten Koordinaten (w/h), 0 = frei
+  const v=$('aspect').value,[rw,rh]=rotDims();if(v==='free')return 0;
+  let a;if(v==='orig')a=rw/rh;else if(v[0]==='p')a=+v.slice(1);else{a=+v;if(rh>rw)a=1/a;}
+  return a*rh/rw;
+}
+$('aspect').addEventListener('change',()=>{
+  const r=aspectRatio();if(!r)return;
+  let w=1,h=w/r;if(h>1){h=1;w=r;}
+  tmpCrop={x:(1-w)/2,y:(1-h)/2,w,h};paintCrop();
+});
+let drag=null;
+cropEl.addEventListener('pointerdown',e=>{
+  e.preventDefault();cropEl.setPointerCapture(e.pointerId);
+  const R=$('wrap').getBoundingClientRect();
+  drag={h:e.target.dataset.h||'move',sx:e.clientX,sy:e.clientY,R,c:{...tmpCrop}};
+});
+cropEl.addEventListener('pointermove',e=>{
+  if(!drag)return;const {R,c,h}=drag;
+  if(h==='move'){
+    tmpCrop.x=Math.max(0,Math.min(1-c.w,c.x+(e.clientX-drag.sx)/R.width));
+    tmpCrop.y=Math.max(0,Math.min(1-c.h,c.y+(e.clientY-drag.sy)/R.height));
+  }else{
+    const px=Math.max(0,Math.min(1,(e.clientX-R.left)/R.width)),py=Math.max(0,Math.min(1,(e.clientY-R.top)/R.height));
+    const ax=h[1]==='w'?c.x+c.w:c.x,ay=h[0]==='n'?c.y+c.h:c.y,sx=h[1]==='w'?-1:1,sy=h[0]==='n'?-1:1;
+    let w=Math.max(.06,(px-ax)*sx),hh=Math.max(.06,(py-ay)*sy);const r=aspectRatio();
+    if(r){const mw=sx>0?1-ax:ax,mh=sy>0?1-ay:ay;hh=w/r;if(hh>mh){hh=mh;w=hh*r;}if(w>mw){w=mw;hh=w/r;}}
+    tmpCrop={x:sx>0?ax:ax-w,y:sy>0?ay:ay-hh,w,h:hh};
+  }
+  paintCrop();
+});
+['pointerup','pointercancel'].forEach(t=>cropEl.addEventListener(t,()=>{drag=null;}));
+
+/* ---------- Kopfzeile ---------- */
+$('bUndo').addEventListener('click',()=>restore(cur.undo,cur.redo));
+$('bRedo').addEventListener('click',()=>restore(cur.redo,cur.undo));
+$('bReset').addEventListener('click',()=>{if(cropMode)endCrop(false);cur.st=newState();clearPreset();syncUI();render();commit();});
+const setBefore=on=>{if(bypass===on)return;bypass=on;$('bBefore').classList.toggle('on',on);render();};
+const bb=$('bBefore');
+bb.addEventListener('pointerdown',()=>setBefore(true));
+['pointerup','pointerleave','pointercancel','blur'].forEach(t=>bb.addEventListener(t,()=>setBefore(false)));
+document.addEventListener('keydown',e=>{
+  const typing=/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)&&e.target.type!=='range';
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?restore(cur.redo,cur.undo):restore(cur.undo,cur.redo);}
+  else if(!typing&&e.key.toLowerCase()==='b')setBefore(true);
+});
+document.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='b')setBefore(false);});
+
+/* ---------- Export ---------- */
+let downloads=null;
+try{window.claude&&window.claude.use&&window.claude.use('downloads').then(d=>{downloads=d;},()=>{});}catch(e){}
+$('bExport').addEventListener('click',()=>{if(cropMode)endCrop(false);$('outBox').hidden=true;$('dlg').showModal();});
+$('exClose').addEventListener('click',()=>$('dlg').close());
+$('exQ').addEventListener('input',()=>{$('exQOut').textContent=$('exQ').value;});
+$('exGo').addEventListener('click',async()=>{
+  bypass=false;cancelAnimationFrame(raf);raf=0;draw();
+  let out=cv;const long=Math.max(cv.width,cv.height),target=+$('exSize').value;
+  if(target&&target<long){const k=target/long;out=document.createElement('canvas');out.width=Math.round(cv.width*k);out.height=Math.round(cv.height*k);
+    const x=out.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cv,0,0,out.width,out.height);}
+  const blob=await new Promise(r=>out.toBlob(r,'image/jpeg',+$('exQ').value/100));
+  if(!blob){toast('Der Export ist fehlgeschlagen. Versuch eine kleinere Grösse.');return;}
+  const name=cur.name.replace(/\.[^.]+$/,'')+'-bearbeitet.jpg';
+  const url=URL.createObjectURL(blob);$('outImg').src=url;$('outBox').hidden=false;
+  if(downloads){
+    try{await downloads.save({filename:name,data:blob});toast('Gespeichert: '+out.width+' × '+out.height+' px');}
+    catch(err){if(!err||err.code!=='declined')toast('Speichern nicht möglich. Sichere das Bild direkt aus der Vorschau.');}
+  }else{const a=$('dl');a.href=url;a.download=name;a.click();}
+});
+
+/* ---------- Start ---------- */
+let toastT=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),4200);}
+if(!gl){$('view').textContent='Dieser Browser unterstützt kein WebGL. Die Dunkelkammer braucht es für die Bildberechnung.';}
+else{
+  initGL();buildSliders();buildPresets();
+  const sc=sampleCanvas();
+  sampleItem=addItem('beispiel.jpg',makeThumb(sc,sc.width,sc.height),async()=>sc);sampleItem.sample=true;
+  show(sampleItem);
+}
+</script>
+</body>
+</html>
