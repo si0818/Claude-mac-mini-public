@@ -55,9 +55,17 @@ h3{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;
 .pitem button.p.on{border-left-color:var(--accent);background:var(--raised);color:var(--accent)}
 .pitem button.x{background:none;border:0;color:var(--muted);padding:4px 8px;border-radius:5px}
 .pitem button.x:hover{color:var(--text);background:var(--raised)}
-#strengthRow{margin:12px 0 2px;padding:10px;background:var(--raised);border-radius:6px}
-#saveForm{display:flex;gap:6px;margin-top:8px}
-#saveForm input{flex:1;min-width:0;background:var(--stage);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#presetPanel{margin:12px 0 2px;padding:10px;background:var(--raised);border-radius:6px;display:flex;flex-direction:column;gap:8px}
+#strengthRow{margin:0}
+.ptitle{font-weight:600;color:var(--accent);overflow-wrap:anywhere}
+.ptitle small{font-weight:400;color:var(--muted);margin-left:6px}
+.pacts{display:flex;flex-direction:column;gap:6px}
+.pacts .btn{background:var(--panel);text-align:left;white-space:normal}
+.linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;padding:3px 0;text-align:left;display:block}
+.linkbtn:hover{color:var(--text)}
+.pitem .dot{color:var(--accent);margin-left:5px}
+#saveForm,#renameForm{display:flex;gap:6px}
+#saveForm input,#renameForm input{flex:1;min-width:0;background:var(--stage);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 .hint{color:var(--muted);font-size:12px;margin:6px 0 0}
 
 #stage{background:var(--stage);display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
@@ -146,17 +154,34 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
   <aside id="presets">
     <h2>Presets</h2>
     <div id="presetGroups"></div>
-    <div id="strengthRow" class="row" hidden>
-      <label for="strength">Stärke</label><output id="strengthOut">100 %</output>
-      <input type="range" id="strength" min="0" max="150" value="100">
+    <div id="presetPanel" hidden>
+      <div class="ptitle"><span id="selName"></span><small id="selState"></small></div>
+      <div id="strengthRow" class="row">
+        <label for="strength">Stärke</label><output id="strengthOut">100 %</output>
+        <input type="range" id="strength" min="0" max="150" value="100">
+      </div>
+      <div class="pacts">
+        <button class="btn" id="pUpdate">Mit aktuellen Reglern überschreiben</button>
+        <button class="btn" id="pRename">Umbenennen</button>
+        <button class="btn" id="pDelete">Löschen</button>
+        <button class="btn" id="pRestore" hidden>Original wiederherstellen</button>
+      </div>
+      <form id="renameForm" hidden>
+        <input id="renameName" maxlength="30" autocomplete="off" aria-label="Neuer Name">
+        <button class="btn" type="submit">OK</button>
+      </form>
     </div>
-    <h3>Eigene</h3>
-    <div class="plist" id="ownList"></div>
-    <p class="hint" id="ownEmpty">Noch keine. Stell die Regler ein und sichere den Look hier.</p>
+    <h3>Neues Preset</h3>
     <form id="saveForm">
-      <input id="saveName" placeholder="Name für aktuellen Look" maxlength="30" autocomplete="off">
+      <input id="saveName" placeholder="Name" maxlength="30" autocomplete="off" aria-label="Name für neues Preset">
       <button class="btn" type="submit">Sichern</button>
     </form>
+    <p class="hint">Sichert die aktuellen Reglerwerte unter «Eigene». Presets liegen in diesem Browser; mit dem Export nimmst du sie mit.</p>
+    <p class="hint">Das Preset «Startwerte» gilt automatisch für jedes neu geöffnete RAW. Überschreib es, um deinen eigenen Ausgangspunkt festzulegen.</p>
+    <button class="linkbtn" id="pExport">Presets exportieren</button>
+    <button class="linkbtn" id="pImport">Presets importieren</button>
+    <button class="linkbtn" id="pResetAll" hidden>Standard-Presets wiederherstellen</button>
+    <input type="file" id="pFile" accept=".json,application/json" hidden>
     <button class="btn" id="bSync" style="margin-top:14px;width:100%" hidden>Look auf alle Fotos übertragen</button>
   </aside>
 
@@ -238,6 +263,7 @@ const DEFAULTS = Object.fromEntries(PARAMS.map(p=>[p.k,0]));
 
 const PRESETS = [
   ['RAW', [
+    ['Startwerte', {vibrance:20,saturation:10}], // wird auf jedes neu geöffnete RAW angewendet
     ['Grundlook', {exposure:30,contrast:15,vibrance:10,sharpen:25}],
   ]],
   ['Landschaft', [
@@ -391,7 +417,7 @@ function setSource(d){ // d: {kind:'bitmap',src,w,h} oder {kind:'raw',data:Uint1
 /* ---------- Zustand ---------- */
 const FULL={x:0,y:0,w:1,h:1};
 const newState=()=>({s:{...DEFAULTS},rot:0,flip:1,crop:{...FULL}});
-let items=[], cur=null, cropMode=false, tmpCrop=null, bypass=false, activePreset=null, raf=0;
+let items=[], cur=null, cropMode=false, tmpCrop=null, bypass=false, raf=0;
 const snap=()=>JSON.stringify(cur.st);
 function commit(){const n=snap();if(n===cur.base)return;cur.undo.push(cur.base);if(cur.undo.length>80)cur.undo.shift();cur.base=n;cur.redo=[];syncButtons();}
 function restore(from,to){if(!from.length)return;to.push(cur.base);cur.base=from.pop();cur.st=JSON.parse(cur.base);clearPreset();syncUI();render();}
@@ -451,9 +477,9 @@ function buildSliders(){
     const r=document.createElement('div');r.className='row';
     r.innerHTML=`<label for="s_${p.k}">${p.l}</label><output></output><input type="range" id="s_${p.k}" min="${p.min}" max="${p.max}" value="0">`;
     const inp=r.querySelector('input');
-    inp.addEventListener('input',()=>{cur.st.s[p.k]=+inp.value;clearPreset();paintRow(p);render();});
+    inp.addEventListener('input',()=>{cur.st.s[p.k]=+inp.value;presetTouched();paintRow(p);render();});
     inp.addEventListener('change',commit);
-    r.addEventListener('dblclick',()=>{cur.st.s[p.k]=0;clearPreset();paintRow(p);render();commit();});
+    r.addEventListener('dblclick',()=>{cur.st.s[p.k]=0;presetTouched();paintRow(p);render();commit();});
     rows[p.k]={r,inp,out:r.querySelector('output')};box.append(r);
   }
 }
@@ -468,49 +494,111 @@ function syncUI(){PARAMS.forEach(paintRow);syncButtons();}
 function syncButtons(){$('bUndo').disabled=!cur.undo.length;$('bRedo').disabled=!cur.redo.length;}
 
 /* ---------- Presets ---------- */
-let own=[];try{own=JSON.parse(localStorage.getItem('dunkelkammer.presets'))||[];}catch(e){}
-function saveOwn(){try{localStorage.setItem('dunkelkammer.presets',JSON.stringify(own));}catch(e){}}
-function presetButton(name,vals,onDelete){
-  const d=document.createElement('div');d.className='pitem';
-  const b=document.createElement('button');b.className='p';b.textContent=name;
-  b.addEventListener('click',()=>applyPreset(vals,b));d.append(b);
-  if(onDelete){const x=document.createElement('button');x.className='x';x.textContent='×';x.title='Preset löschen';x.setAttribute('aria-label',name+' löschen');x.addEventListener('click',onDelete);d.append(x);}
-  return d;
+/* Eigene Presets: 'dunkelkammer.presets' = [{name,vals}]. Änderungen an mitgelieferten: 'dunkelkammer.presetEdits' = {"Gruppe/Name":{name?,vals?,deleted?}} */
+const LS_OWN='dunkelkammer.presets',LS_EDIT='dunkelkammer.presetEdits';
+const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'?v:d;}catch(e){return d;}};
+let own=lsGet(LS_OWN,[]),edits=lsGet(LS_EDIT,{}),selId=null,touched=false,delArmed=false;
+if(!Array.isArray(own))own=[];
+function savePresets(){try{localStorage.setItem(LS_OWN,JSON.stringify(own));localStorage.setItem(LS_EDIT,JSON.stringify(edits));}
+  catch(e){toast('Der Browser lässt hier kein Speichern zu. Exportiere deine Presets, damit sie nicht verloren gehen.');}}
+function cleanVals(v){const o={};if(v&&typeof v==='object')for(const p of PARAMS){const n=Math.round(+v[p.k]);if(n)o[p.k]=Math.max(p.min,Math.min(p.max,n));}return o;}
+function allPresets(){
+  const out=[];
+  for(const [g,list] of PRESETS)for(const [n,vals] of list){const id=g+'/'+n,e=edits[id]||{};
+    if(!e.deleted)out.push({id,group:g,name:e.name||n,vals:e.vals||vals,builtin:true,edited:!!(e.name||e.vals)});}
+  for(const o of own)out.push({id:'own/'+o.name,group:'Eigene',name:o.name,vals:o.vals,own:o});
+  return out;
 }
+function rawStart(){const p=allPresets().find(p=>p.id==='RAW/Startwerte');return {...DEFAULTS,...(p?cleanVals(p.vals):{})};}
+const selP=()=>selId&&allPresets().find(p=>p.id===selId);
+const currentVals=()=>cleanVals(cur.st.s);
+const sameAs=vals=>PARAMS.every(p=>(vals[p.k]||0)===cur.st.s[p.k]);
 function buildPresets(){
-  const box=$('presetGroups');
-  for(const [g,list] of PRESETS){const h=document.createElement('h3');h.textContent=g;const l=document.createElement('div');l.className='plist';
-    for(const [n,vals] of list)l.append(presetButton(n,vals));box.append(h,l);}
-  box.firstChild.style.marginTop='0';
-  buildOwn();
+  const box=$('presetGroups');box.textContent='';let g=null,l;
+  for(const p of allPresets()){
+    if(p.group!==g){g=p.group;const h=document.createElement('h3');h.textContent=g;l=document.createElement('div');l.className='plist';box.append(h,l);}
+    const d=document.createElement('div');d.className='pitem';
+    const b=document.createElement('button');b.className='p'+(p.id===selId?' on':'');b.textContent=p.name;
+    if(p.edited){const m=document.createElement('span');m.className='dot';m.textContent='•';m.title='angepasst';b.append(m);}
+    b.addEventListener('click',()=>applyPreset(p.id));d.append(b);l.append(d);
+  }
+  if(box.firstChild)box.firstChild.style.marginTop='0';
+  $('pResetAll').hidden=!Object.keys(edits).length;
+  updatePanel();
 }
-function buildOwn(){
-  const l=$('ownList');l.textContent='';
-  own.forEach((o,i)=>l.append(presetButton(o.name,o.vals,()=>{own.splice(i,1);saveOwn();buildOwn();})));
-  $('ownEmpty').hidden=own.length>0;
+function updatePanel(){
+  const p=selP();$('presetPanel').hidden=!p;if(!p)return;
+  const same=sameAs(p.vals);
+  $('selName').textContent=p.name;$('selState').textContent=same?'':'Regler weichen ab';
+  $('strengthRow').hidden=touched;$('pUpdate').disabled=same;$('pRestore').hidden=!p.edited;
+  delArmed=false;$('pDelete').textContent='Löschen';
 }
-function applyPreset(vals,btn){
-  activePreset={vals,btn};$('strength').value=100;
-  document.querySelectorAll('.pitem .p.on').forEach(e=>e.classList.remove('on'));btn.classList.add('on');
-  $('strengthRow').hidden=false;applyStrength();commit();
+function applyPreset(id){
+  selId=id;touched=false;$('strength').value=100;$('renameForm').hidden=true;
+  applyStrength();commit();buildPresets();
 }
 function applyStrength(){
+  const p=selP();if(!p)return;
   const k=+$('strength').value/100;$('strengthOut').textContent=Math.round(k*100)+' %';
   const s={...DEFAULTS};
-  for(const key in activePreset.vals){const p=PARAMS.find(p=>p.k===key);if(p)s[key]=Math.max(p.min,Math.min(p.max,Math.round(activePreset.vals[key]*k)));}
-  cur.st.s=s;PARAMS.forEach(paintRow);render();
+  for(const q of PARAMS)if(p.vals[q.k])s[q.k]=Math.max(q.min,Math.min(q.max,Math.round(p.vals[q.k]*k)));
+  cur.st.s=s;PARAMS.forEach(paintRow);render();updatePanel();
 }
-function clearPreset(){
-  if(!activePreset)return;activePreset.btn.classList.remove('on');activePreset=null;$('strengthRow').hidden=true;
-}
+function presetTouched(){if(!selId)return;touched=true;updatePanel();}
+function clearPreset(){if(!selId)return;selId=null;touched=false;buildPresets();}
 $('strength').addEventListener('input',applyStrength);
 $('strength').addEventListener('change',commit);
+$('pUpdate').addEventListener('click',()=>{
+  const p=selP();if(!p)return;const vals=currentVals();
+  if(!Object.keys(vals).length){toast('Alle Regler stehen auf 0. Ein leeres Preset lässt sich nicht sichern.');return;}
+  if(p.builtin)edits[p.id]={...edits[p.id],vals};else p.own.vals=vals;
+  savePresets();touched=false;$('strength').value=100;$('strengthOut').textContent='100 %';buildPresets();toast('Preset «'+p.name+'» überschrieben.');
+});
+$('pRename').addEventListener('click',()=>{const p=selP();if(!p)return;const f=$('renameForm');f.hidden=!f.hidden;if(!f.hidden){$('renameName').value=p.name;$('renameName').focus();$('renameName').select();}});
+$('renameForm').addEventListener('submit',e=>{
+  e.preventDefault();const p=selP(),name=$('renameName').value.trim();if(!p)return;
+  if(!name){toast('Gib einen Namen ein.');return;}
+  if(p.builtin){edits[p.id]={...edits[p.id],name};}
+  else{if(own.some(o=>o!==p.own&&o.name===name)){toast('Ein eigenes Preset heisst schon «'+name+'».');return;}p.own.name=name;selId='own/'+name;}
+  savePresets();$('renameForm').hidden=true;buildPresets();
+});
+$('pDelete').addEventListener('click',()=>{
+  const p=selP();if(!p)return;
+  if(!delArmed){delArmed=true;$('pDelete').textContent='Wirklich löschen?';return;}
+  if(p.builtin)edits[p.id]={deleted:true};else own=own.filter(o=>o!==p.own);
+  savePresets();selId=null;touched=false;buildPresets();
+  toast('Preset «'+p.name+'» gelöscht.'+(p.builtin?' Es lässt sich über «Standard-Presets wiederherstellen» zurückholen.':''));
+});
+$('pRestore').addEventListener('click',()=>{const p=selP();if(!p)return;delete edits[p.id];savePresets();buildPresets();toast('Original wiederhergestellt. Klick das Preset an, um es anzuwenden.');});
+$('pResetAll').addEventListener('click',()=>{edits={};savePresets();buildPresets();toast('Die mitgelieferten Presets sind wieder im Originalzustand. Eigene bleiben unverändert.');});
 $('saveForm').addEventListener('submit',e=>{
   e.preventDefault();const name=$('saveName').value.trim();
   if(!name){toast('Gib dem Preset zuerst einen Namen.');$('saveName').focus();return;}
-  const vals={};for(const k in cur.st.s)if(cur.st.s[k]!==0)vals[k]=cur.st.s[k];
+  const vals=currentVals();
   if(!Object.keys(vals).length){toast('Alle Regler stehen auf 0. Stell zuerst einen Look ein.');return;}
-  own=own.filter(o=>o.name!==name);own.push({name,vals});saveOwn();buildOwn();$('saveName').value='';toast('Preset «'+name+'» gesichert.');
+  own=own.filter(o=>o.name!==name);own.push({name,vals});savePresets();$('saveName').value='';
+  selId='own/'+name;touched=false;$('strength').value=100;$('strengthOut').textContent='100 %';buildPresets();toast('Preset «'+name+'» gesichert.');
+});
+$('pExport').addEventListener('click',async()=>{
+  const blob=new Blob([JSON.stringify({app:'dunkelkammer',version:1,own,edits},null,2)],{type:'application/json'});
+  if(downloads){try{await downloads.save({filename:'dunkelkammer-presets.json',data:blob});}
+    catch(err){if(!err||err.code!=='declined')toast('Speichern ist hier nicht möglich.');}}
+  else{const a=$('dl');a.href=URL.createObjectURL(blob);a.download='dunkelkammer-presets.json';a.click();}
+});
+$('pImport').addEventListener('click',()=>$('pFile').click());
+$('pFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const j=JSON.parse(await f.text());if(!j||j.app!=='dunkelkammer')throw 0;let n=0;
+    for(const o of Array.isArray(j.own)?j.own:[]){const name=String(o&&o.name||'').trim().slice(0,30),vals=cleanVals(o&&o.vals);
+      if(!name||!Object.keys(vals).length)continue;own=own.filter(x=>x.name!==name);own.push({name,vals});n++;}
+    const valid=new Set(PRESETS.flatMap(([g,l])=>l.map(([nm])=>g+'/'+nm)));
+    for(const id in (j.edits&&typeof j.edits==='object'?j.edits:{})){if(!valid.has(id))continue;const src=j.edits[id]||{},ed={};
+      if(src.deleted)ed.deleted=true;if(src.name)ed.name=String(src.name).slice(0,30);
+      const v=cleanVals(src.vals);if(Object.keys(v).length)ed.vals=v;
+      if(Object.keys(ed).length){edits[id]=ed;n++;}}
+    savePresets();buildPresets();toast(n?n+(n===1?' Preset':' Presets')+' importiert.':'Die Datei enthält keine Presets.');
+  }catch(err){toast('Das ist keine Preset-Datei aus der Dunkelkammer.');}
 });
 $('bSync').addEventListener('click',()=>{
   const s=JSON.stringify(cur.st.s);
@@ -588,7 +676,7 @@ async function openFiles(files){
   let first=null,failed=0;
   if(items.length===1&&items[0].sample)items=[];
   for(const f of list){
-    if(RAW_EXT.test(f.name)){const it=addItem(f.name,rawPlaceholder(),()=>decodeRaw(f));it.raw=true;first=first||it;continue;}
+    if(RAW_EXT.test(f.name)){const it=addItem(f.name,rawPlaceholder(),()=>decodeRaw(f));it.raw=true;it.st.s=rawStart();it.base=JSON.stringify(it.st);first=first||it;continue;}
     try{const bmp=await createImageBitmap(f);const th=makeThumb(bmp,bmp.width,bmp.height);bmp.close();
       const it=addItem(f.name,th,async()=>{const b=await createImageBitmap(f);return {kind:'bitmap',src:b,w:b.width,h:b.height};});first=first||it;}
     catch(e){failed++;}
@@ -687,7 +775,7 @@ cropEl.addEventListener('pointermove',e=>{
 /* ---------- Kopfzeile ---------- */
 $('bUndo').addEventListener('click',()=>restore(cur.undo,cur.redo));
 $('bRedo').addEventListener('click',()=>restore(cur.redo,cur.undo));
-$('bReset').addEventListener('click',()=>{if(cropMode)endCrop(false);cur.st=newState();clearPreset();syncUI();render();commit();});
+$('bReset').addEventListener('click',()=>{if(cropMode)endCrop(false);cur.st=newState();if(cur.raw)cur.st.s=rawStart();clearPreset();syncUI();render();commit();});
 const setBefore=on=>{if(bypass===on)return;bypass=on;$('bBefore').classList.toggle('on',on);render();};
 const bb=$('bBefore');
 bb.addEventListener('pointerdown',()=>setBefore(true));
